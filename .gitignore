@@ -1,0 +1,34 @@
+# Secrets and environment config
+backend/.env
+*.env.local
+certs/
+*.crt
+*.key
+*.pem
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Local SQLite database and runtime settings
+backend/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*
+
+# Node & frontend builds
+frontend/node_modules/
+frontend/dist/
+node_modules/
+npm-debug.log*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

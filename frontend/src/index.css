@@ -1,0 +1,190 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+@import "highlight.js/styles/github-dark.css";
+
+@theme {
+  --color-navy-950: #050914;
+  --color-navy-900: #0b1222;
+  --color-navy-800: #111c33;
+  --color-navy-700: #1a2847;
+  --color-accent-blue: #3b82f6;
+  --color-accent-violet: #8b5cf6;
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+:root {
+  --bg-page: #060b16;
+  --bg-surface: #0c1425;
+  --bg-elevated: #121d34;
+  --bg-muted: rgba(30, 41, 59, 0.55);
+  --border-subtle: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(148, 163, 184, 0.28);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  color-scheme: dark;
+}
+
+html.light {
+  --bg-page: #f1f5fb;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f8fafc;
+  --bg-muted: #e2e8f0;
+  --border-subtle: rgba(15, 23, 42, 0.1);
+  --border-strong: rgba(15, 23, 42, 0.2);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: clip;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+}
+
+.app-surface {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.app-elevated {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.app-text-secondary {
+  color: var(--text-secondary);
+}
+
+.app-text-muted {
+  color: var(--text-muted);
+}
+
+.app-border {
+  border-color: var(--border-subtle);
+}
+
+/* Premium ambient background gradient without clutter */
+.ambient-bg {
+  background-image:
+    radial-gradient(ellipse 65% 45% at 10% -10%, rgba(59, 130, 246, 0.14), transparent 60%),
+    radial-gradient(ellipse 55% 40% at 92% -5%, rgba(139, 92, 246, 0.12), transparent 60%);
+}
+
+html.light .ambient-bg {
+  background-image:
+    radial-gradient(ellipse 65% 45% at 10% -10%, rgba(59, 130, 246, 0.1), transparent 60%),
+    radial-gradient(ellipse 55% 40% at 92% -5%, rgba(139, 92, 246, 0.08), transparent 60%);
+}
+
+/* Markdown & KaTeX polish */
+.md-content p {
+  margin: 0.45em 0;
+  line-height: 1.62;
+  overflow-wrap: anywhere;
+}
+
+.md-content p:first-child {
+  margin-top: 0;
+}
+
+.md-content p:last-child {
+  margin-bottom: 0;
+}
+
+.md-content ul,
+.md-content ol {
+  margin: 0.5em 0;
+  padding-left: 1.35em;
+}
+
+.md-content li {
+  margin: 0.25em 0;
+  line-height: 1.55;
+}
+
+.md-content pre {
+  margin: 0;
+  padding: 0;
+  background: transparent !important;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.md-content pre code.hljs {
+  background: transparent !important;
+  padding: 0 !important;
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  line-height: 1.55;
+}
+
+.md-content :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  padding: 0.12em 0.38em;
+  border-radius: 6px;
+  background: rgba(59, 130, 246, 0.14);
+  color: #93c5fd;
+  word-break: break-word;
+}
+
+html.light .md-content :not(pre) > code {
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+}
+
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.35em 0;
+  margin: 0.55em 0;
+  max-width: 100%;
+}
+
+.md-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.6em 0;
+  display: block;
+  overflow-x: auto;
+}
+
+.md-content th,
+.md-content td {
+  border: 1px solid var(--border-subtle);
+  padding: 0.45em 0.7em;
+  text-align: left;
+}
+
+/* Custom slim scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}

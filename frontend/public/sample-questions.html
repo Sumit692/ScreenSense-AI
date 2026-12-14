@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ScreenSense AI — Sample Practice Questions</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      }
+      body {
+        margin: 0;
+        background: #f4f6fb;
+        color: #111827;
+        padding: 32px 24px 64px;
+      }
+      .wrap {
+        max-width: 920px;
+        margin: 0 auto;
+      }
+      header {
+        background: #ffffff;
+        border: 1px solid #dbe2ee;
+        border-radius: 16px;
+        padding: 20px 24px;
+        margin-bottom: 24px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        justify-content: space-between;
+      }
+      h1 {
+        margin: 0;
+        font-size: 22px;
+      }
+      .sub {
+        color: #4b5563;
+        font-size: 14px;
+        margin-top: 4px;
+      }
+      .tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      button {
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #0f172a;
+        padding: 9px 14px;
+        border-radius: 10px;
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      button.active {
+        background: #2563eb;
+        border-color: #2563eb;
+        color: #ffffff;
+      }
+      .card {
+        background: #ffffff;
+        border: 1px solid #dbe2ee;
+        border-radius: 16px;
+        padding: 28px;
+        margin-bottom: 18px;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
+      }
+      .badge {
+        display: inline-block;
+        background: #eff6ff;
+        color: #1d4ed8;
+        font-weight: 700;
+        font-size: 12px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        margin-bottom: 12px;
+        letter-spacing: 0.03em;
+      }
+      h2 {
+        margin: 0 0 18px;
+        font-size: 22px;
+        line-height: 1.4;
+      }
+      ul.opts {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 10px;
+      }
+      ul.opts li {
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 13px 16px;
+        font-size: 17px;
+        background: #fafcff;
+      }
+      pre {
+        background: #0f172a;
+        color: #e2e8f0;
+        padding: 16px 18px;
+        border-radius: 12px;
+        overflow-x: auto;
+        font-size: 15px;
+      }
+      .math {
+        font-size: 26px;
+        font-weight: 600;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 18px 22px;
+        display: inline-block;
+      }
+      .hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div>
+          <h1>Sample Self-Study Questions</h1>
+          <div class="sub">Switch tabs while ScreenSense AI monitors this window to test live screen reading.</div>
+        </div>
+        <div class="tabs">
+          <button class="active" data-tab="mcq">1. MCQ</button>
+          <button data-tab="math">2. Math</button>
+          <button data-tab="code">3. Programming</button>
+          <button data-tab="multi">4. Multi-Question</button>
+          <button data-tab="none">5. Blank (No Question)</button>
+        </div>
+      </header>
+
+      <section id="tab-mcq" class="tab-panel">
+        <div class="card">
+          <span class="badge">MULTIPLE CHOICE</span>
+          <h2>Q1. Which data structure operates strictly on a First-In, First-Out (FIFO) principle?</h2>
+          <ul class="opts">
+            <li>A. Stack</li>
+            <li>B. Queue</li>
+            <li>C. Binary Search Tree</li>
+            <li>D. Hash Map</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="tab-math" class="tab-panel hidden">
+        <div class="card">
+          <span class="badge">MATHEMATICS</span>
+          <h2>Q2. Solve the following quadratic equation for all real values of x:</h2>
+          <div class="math">3x&sup2; &minus; 12x + 9 = 0</div>
+          <p style="margin-top: 16px; color: #475569; font-size: 16px;">Show each step clearly.</p>
+        </div>
+      </section>
+
+      <section id="tab-code" class="tab-panel hidden">
+        <div class="card">
+          <span class="badge">PROGRAMMING</span>
+          <h2>Q3. Write a Python function <code>is_anagram(a, b)</code> that checks whether two strings are anagrams, ignoring spaces and letter case.</h2>
+          <pre>def is_anagram(a: str, b: str) -> bool:
+    # Return True if a and b contain the same letters
+    pass
+
+# Example:
+# is_anagram("Listen", "Silent") -> True
+# is_anagram("Dormitory", "Dirty room") -> True</pre>
+        </div>
+      </section>
+
+      <section id="tab-multi" class="tab-panel hidden">
+        <div class="card">
+          <span class="badge">MULTI-QUESTION SCREEN — Q4</span>
+          <h2>True or False: In HTTP/1.1, the GET method is considered idempotent.</h2>
+        </div>
+        <div class="card">
+          <span class="badge">MULTI-QUESTION SCREEN — Q5</span>
+          <h2>What is the value of 15% of 240?</h2>
+          <ul class="opts">
+            <li>A. 30</li>
+            <li>B. 34</li>
+            <li>C. 36</li>
+            <li>D. 42</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="tab-none" class="tab-panel hidden">
+        <div class="card">
+          <span class="badge">NEUTRAL SCREEN</span>
+          <h2>Study Session Notes</h2>
+          <p style="font-size: 16px; line-height: 1.6; color: #475569;">
+            This tab intentionally contains no questions. ScreenSense AI should remain in a waiting state rather than inventing an irrelevant answer.
+          </p>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      const buttons = document.querySelectorAll('button[data-tab]');
+      const panels = document.querySelectorAll('.tab-panel');
+      buttons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-tab');
+          buttons.forEach((b) => b.classList.toggle('active', b === btn));
+          panels.forEach((p) => p.classList.toggle('hidden', p.id !== 'tab-' + target));
+        });
+      });
+    </script>
+  </body>
+</html>
