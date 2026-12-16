@@ -96,6 +96,48 @@ def looks_like_question_text(text: str) -> bool:
     return False
 
 
+def compute_frame_hashes(image: Image.Image) -> tuple[str, str]:
+    """Compute high-resolution dhash (256-bit) and phash (64-bit) strings for visual frame caching."""
+    d16 = imagehash.dhash(image, hash_size=16)
+    p8 = imagehash.phash(image, hash_size=8)
+    return str(d16), str(p8)
+
+
+def match_frame_cache(
+    dhash16_hex: str,
+    phash8_hex: str,
+    candidates: list[dict[str, Any]],
+    *,
+    max_dhash_dist: int = 6,
+    max_phash_dist: int = 2,
+) -> dict[str, Any] | None:
+    """Find the closest previously answered frame whose layout and text hash match within tight bounds."""
+    if not dhash16_hex or not phash8_hex or not candidates:
+        return None
+    try:
+        curr_d = imagehash.hex_to_hash(dhash16_hex)
+        curr_p = imagehash.hex_to_hash(phash8_hex)
+    except Exception:
+        return None
+
+    best_entry: dict[str, Any] | None = None
+    best_score: int = 10**9
+    for entry in candidates:
+        try:
+            cand_d = imagehash.hex_to_hash(entry["dhash16"])
+            cand_p = imagehash.hex_to_hash(entry["phash8"])
+            d_dist = int(curr_d - cand_d)
+            p_dist = int(curr_p - cand_p)
+        except Exception:
+            continue
+        if d_dist <= max_dhash_dist and p_dist <= max_phash_dist:
+            score = d_dist * 4 + p_dist
+            if score < best_score:
+                best_score = score
+                best_entry = entry
+    return best_entry
+
+
 @dataclass
 class FrameEvaluation:
     should_analyze: bool

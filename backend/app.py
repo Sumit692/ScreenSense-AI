@@ -395,8 +395,11 @@ def create_app(
         _, err = _require_auth(laptop_only=True)
         if err:
             return err
+        overrides = request.get_json(silent=True)
+        if overrides is not None and not isinstance(overrides, dict):
+            overrides = None
         try:
-            result = ai.test_connection()
+            result = ai.test_connection(overrides=overrides)
             return jsonify(result)
         except AIEngineError as exc:
             return _error(str(exc), 502 if exc.code != "API_KEY_MISSING" else 400, code=exc.code)
@@ -569,9 +572,25 @@ def create_app(
 
 
 def main() -> None:
+    import socket
+
     app, socketio, services = create_app(start_signal_handlers=True)
     cfg: ConfigManager = services["config"]
     auth: AuthManager = services["auth"]
+
+    if cfg.host in ("0.0.0.0", "127.0.0.1", "localhost"):
+        probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            probe.settimeout(0.3)
+            if probe.connect_ex(("127.0.0.1", cfg.port)) == 0:
+                print(
+                    f"\n[ERROR] Port {cfg.port} is already in use by another process.\n"
+                    f"Close the older ScreenSense AI server window (or change PORT in backend/.env) and try again.\n"
+                )
+                services["shutdown"]()
+                sys.exit(1)
+        finally:
+            probe.close()
     net = get_network_info(cfg.port, tls_enabled=cfg.tls_enabled)
     pairing = auth.get_pairing_info()
 

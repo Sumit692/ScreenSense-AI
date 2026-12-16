@@ -2,6 +2,7 @@ import {
   AlertCircle,
   ArrowDownToLine,
   Clock,
+  Cpu,
   FlaskConical,
   History,
   Loader2,
@@ -50,6 +51,7 @@ export function MobileDashboard({ state, prefs }: MobileDashboardProps) {
   }, [state.latestAnswerSeq, prefs.autoScroll, tab]);
 
   const isMock = state.aiStatus?.ai_mode === 'mock';
+  const isOllama = state.aiStatus?.ai_mode === 'ollama';
 
   return (
     <div className="ambient-bg min-h-screen flex flex-col pb-20">
@@ -123,11 +125,17 @@ export function MobileDashboard({ state, prefs }: MobileDashboardProps) {
           </div>
         )}
 
-        {/* Mock Mode Badge */}
+        {/* Mock / Local AI Mode Badges */}
         {isMock && (
           <div className="flex items-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
             <FlaskConical className="h-3.5 w-3.5 shrink-0 text-amber-400" />
             <span>Mock AI Mode — showing sample test answers.</span>
+          </div>
+        )}
+        {isOllama && (
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+            <Cpu className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+            <span>Local Ollama ({state.aiStatus?.model}) — unlimited offline mode.</span>
           </div>
         )}
 

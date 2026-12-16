@@ -1,5 +1,5 @@
-import { AlertTriangle, BookOpen, BrainCircuit, FlaskConical, Settings, Wifi, WifiOff } from 'lucide-react';
-import { useState } from 'react';
+import { AlertTriangle, BookOpen, BrainCircuit, Cpu, FlaskConical, Settings, Wifi, WifiOff } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { BrandLogo } from '../components/BrandLogo';
 import { ConnectionPanel } from '../components/ConnectionPanel';
 import { HistoryPanel } from '../components/HistoryPanel';
@@ -20,7 +20,21 @@ export function LaptopDashboard({ state }: LaptopDashboardProps) {
 
   const ai = state.aiStatus;
   const isMock = ai?.ai_mode === 'mock';
+  const isOllama = ai?.ai_mode === 'ollama';
   const isUnconfigured = ai?.ai_mode === 'gemini' && !ai.configured;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 's') {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        e.preventDefault();
+        state.captureOnce();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [state.captureOnce]);
 
   return (
     <div className="ambient-bg min-h-screen flex flex-col">
@@ -49,18 +63,28 @@ export function LaptopDashboard({ state }: LaptopDashboardProps) {
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer transition hover:opacity-90 ${
                 isMock
                   ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                  : isUnconfigured
-                    ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
-                    : 'border-blue-500/35 bg-blue-500/12 text-blue-300'
+                  : isOllama
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                    : isUnconfigured
+                      ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                      : 'border-blue-500/35 bg-blue-500/12 text-blue-300'
               }`}
               title={ai?.message || 'Configure AI settings'}
             >
-              {isMock ? <FlaskConical className="h-3.5 w-3.5" /> : <BrainCircuit className="h-3.5 w-3.5" />}
+              {isMock ? (
+                <FlaskConical className="h-3.5 w-3.5" />
+              ) : isOllama ? (
+                <Cpu className="h-3.5 w-3.5" />
+              ) : (
+                <BrainCircuit className="h-3.5 w-3.5" />
+              )}
               {isMock
                 ? 'Mock AI Mode'
-                : isUnconfigured
-                  ? 'Gemini Key Missing'
-                  : `Gemini: ${ai?.model || 'ready'}`}
+                : isOllama
+                  ? `Ollama: ${ai?.model || 'local'}`
+                  : isUnconfigured
+                    ? 'Gemini Key Missing'
+                    : `Gemini: ${ai?.model || 'ready'}`}
             </button>
 
             <a

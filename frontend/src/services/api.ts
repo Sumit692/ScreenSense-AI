@@ -149,8 +149,16 @@ export const api = {
     });
   },
 
-  testAI(): Promise<{ ok: boolean; ai_mode: string; model: string; response_time_ms?: number; message: string }> {
-    return request('/api/ai/test', { method: 'POST' });
+  testAI(overrides?: {
+    ai_mode?: AppSettings['ai_mode'];
+    gemini_model?: string;
+    ollama_url?: string;
+    ollama_model?: string;
+  }): Promise<{ ok: boolean; ai_mode: string; model: string; response_time_ms?: number; message: string }> {
+    return request('/api/ai/test', {
+      method: 'POST',
+      body: overrides ? JSON.stringify(overrides) : undefined,
+    });
   },
 
   startMonitor(): Promise<Record<string, unknown>> {

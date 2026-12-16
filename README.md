@@ -9,9 +9,9 @@
 ## Key Features
 
 - **In-Memory Screen Capture (MSS)**: Captures full monitors or custom dragged regions on Windows 10/11 with multi-monitor support, per-monitor DPI awareness, JPEG compression, and configurable intervals (`1`, `2`, `3`, `5`, `10` seconds). Screenshots are processed in memory and not stored on disk by default.
-- **Intelligent Change & Question Detection**: Uses perceptual hashing (`dhash` + `phash`), grayscale pixel-diff filtering, configurable stability frames, question fingerprinting (SHA-256), duplicate skipping, SQLite caching, and optional local Tesseract OCR pre-filtering with automatic Gemini Vision fallback.
-- **Official Google Gen AI SDK (`google-genai`)**: Strictly validated Pydantic structured JSON responses supporting MCQs, Multi-Select, True/False, Fill-in-the-Blank, Programming (with fenced syntax-highlighted code + copy button), Mathematical (with KaTeX LaTeX rendering & step-by-step derivations), Logical Reasoning, Quantitative Aptitude, Technical, Descriptive, Diagram-Based, and multi-question screens. Includes prompt-injection defense, exponential backoff retries, rate limiting, and cooldown control.
-- **Explicit Mock AI Mode**: Clearly labeled offline simulator for testing the entire capture → detect → broadcast → mobile UI pipeline without spending Gemini API credits. Never silently substituted when real Gemini mode is enabled.
+- **Intelligent Change & Question Detection**: Uses perceptual hashing (`dhash` + `phash`), grayscale pixel-diff filtering, configurable stability frames, visual frame-hash caching (256-bit `dhash16` + `phash8` — returns 0-token cached answers when returning to a previously seen screen), question fingerprinting (SHA-256), duplicate skipping, SQLite caching, and optional local Tesseract OCR pre-filtering with automatic Vision fallback.
+- **Official Google Gen AI SDK (`google-genai`) + Quota Saving**: Strictly validated Pydantic structured JSON responses supporting MCQs, Multi-Select, True/False, Fill-in-the-Blank, Programming (with fenced syntax-highlighted code + copy button), Mathematical (with KaTeX LaTeX rendering & step-by-step derivations), Logical Reasoning, Quantitative Aptitude, Technical, Descriptive, Diagram-Based, and multi-question screens. Includes in-UI Gemini model switcher, automatic backup model fallback on `429` quota exhaustion (`gemini-3.5-flash-lite` → `gemini-3.8-flash` → `gemini-4-hydrogen`), a one-click **Quota-Saver Preset**, prompt-injection defense, exponential backoff retries, rate limiting, and cooldown control.
+- **Unlimited Local AI (Ollama) & Explicit Mock Mode**: Connect to a local [Ollama](https://ollama.com) vision model (`qwen2.5vl`, `gemma3:4b`, `llama3.2-vision`) for **$0 unlimited offline answers**, or switch to clearly labeled **Mock AI Mode** for testing without API credits. Never silently substitutes mock responses when real Gemini or Ollama mode is enabled.
 - **Single-Server Local Wi-Fi Architecture**: One Flask + Flask-SocketIO (`threading` + `simple-websocket`) server serves both the production React build and REST/WebSocket APIs, detects the active LAN IPv4 address automatically, and renders a QR code for instant phone access.
 - **Secure Local Device Pairing**: Random 6-digit expiring pairing code, constant-time comparison, per-IP brute-force rate limiting, hashed session tokens (`HttpOnly` cookie + Bearer token), laptop vs. mobile RBAC, optional manual approval queue, per-device disconnect, and one-click revoke-all.
 - **Laptop Desktop Dashboard**: Start/Pause/Resume/Stop controls, Scan Screen Once, monitor & interactive region picker, optional laptop-only preview, live feed, QR & pairing panel, statistics grid, and searchable/deletable SQLite history.
@@ -52,7 +52,7 @@
 
 - **Frontend**: React 19, TypeScript, Vite 6, Tailwind CSS v4, Lucide React, Socket.IO Client, `react-markdown`, `remark-gfm`, `remark-math`, `rehype-katex`, `rehype-highlight`, `katex`, `highlight.js`.
 - **Backend**: Python 3.11 / 3.12, Flask, Flask-SocketIO (`threading`), `simple-websocket`, MSS, Pillow, OpenCV (`opencv-python-headless`), ImageHash, NumPy, SQLite, `python-dotenv`, `qrcode`, `pydantic`, `cryptography`.
-- **AI**: Google Gemini API via the official `google-genai` Python SDK (`gemini-4-hydrogen` default; configurable via `GEMINI_MODEL`).
+- **AI**: Google Gemini API via the official `google-genai` Python SDK (`gemini-3.5-flash-lite` default; configurable in Settings or `GEMINI_MODEL`), plus optional local [Ollama](https://ollama.com) vision integration via `httpx`.
 
 ---
 
@@ -80,7 +80,7 @@
 
 ```env
 GEMINI_API_KEY=your_actual_gemini_api_key_here
-GEMINI_MODEL=gemini-4-hydrogen
+GEMINI_MODEL=gemini-3.5-flash-lite
 AI_MODE=gemini
 HOST=0.0.0.0
 PORT=5000
@@ -89,8 +89,9 @@ CAPTURE_INTERVAL=2
 
    - **Never commit `backend/.env`** (it is already in `.gitignore`).
    - Do not expose your API key in frontend code.
-   - Supported models include `gemini-4-hydrogen` (default) and `gemini-3.5-flash-lite` (economy/fast), or any active model listed in your Google AI Studio account.
-   - To test offline without API credits, switch **AI Engine Mode** to **Mock AI Mode** in the laptop Settings modal (or set `AI_MODE=mock`).
+   - Supported models include `gemini-3.5-flash-lite` (recommended high-quota free tier), `gemini-3.8-flash`, `gemini-4-hydrogen`, `gemini-4-neon`, and `gemini-4-carbon`. You can switch models or enable automatic `429` backup fallback directly inside the dashboard **Settings** modal.
+   - For **unlimited $0 local AI**, install [Ollama](https://ollama.com), pull a vision model (e.g. `ollama pull qwen2.5vl`), and select **Local Ollama** in **Settings**.
+   - To test offline without API credits, switch **AI Engine Mode** to **Mock Mode** in **Settings** (or set `AI_MODE=mock`).
 
 3. Double-click **`start.bat`**. It:
    - Activates `.venv`

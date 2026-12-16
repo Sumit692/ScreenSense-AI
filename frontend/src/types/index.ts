@@ -2,7 +2,7 @@ export type MonitoringState = 'stopped' | 'running' | 'paused';
 export type ProcessingState = 'idle' | 'capturing' | 'analyzing' | 'waiting_question' | 'error';
 export type AnswerMode = 'quick' | 'standard' | 'detailed';
 export type ConfidenceLevel = 'high' | 'medium' | 'low';
-export type AIMode = 'gemini' | 'mock';
+export type AIMode = 'gemini' | 'ollama' | 'mock';
 export type UserRole = 'laptop' | 'mobile' | null;
 
 export interface CaptureRegion {
@@ -45,6 +45,7 @@ export interface QuestionAnswer {
 export interface AIStatus {
   ai_mode: AIMode;
   model: string;
+  ollama_url?: string;
   status: string;
   configured: boolean;
   sdk_installed: boolean;
@@ -93,10 +94,15 @@ export interface AppSettings {
   max_image_width: number;
   use_local_ocr: boolean;
   ai_mode: AIMode;
+  gemini_model: string;
+  available_gemini_models?: string[];
+  auto_fallback_on_quota: boolean;
+  backup_gemini_models: string[];
+  ollama_url: string;
+  ollama_model: string;
   require_device_approval: boolean;
   allow_preview: boolean;
   cache_enabled: boolean;
-  gemini_model: string;
   gemini_key_configured: boolean;
   allowed_capture_intervals: number[];
   tls_enabled: boolean;

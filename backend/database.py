@@ -81,6 +81,21 @@ class Database:
                 );
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS frame_cache (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    dhash16 TEXT NOT NULL,
+                    phash8 TEXT NOT NULL,
+                    source_mode TEXT NOT NULL,
+                    question_ids_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_frame_cache_mode ON frame_cache (source_mode, id DESC);"
+            )
             for key in (
                 "total_questions_detected",
                 "total_questions_answered",
@@ -272,8 +287,84 @@ class Database:
 
     def clear_history(self) -> int:
         with self._lock, self._connect() as conn:
+            conn.execute("DELETE FROM frame_cache;")
             cursor = conn.execute("DELETE FROM answer_history;")
             return int(cursor.rowcount)
+
+    def save_frame_cache(
+        self,
+        *,
+        dhash16: str,
+        phash8: str,
+        source_mode: str,
+        question_ids: list[str],
+    ) -> None:
+        if not dhash16 or not phash8 or not question_ids:
+            return
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO frame_cache (dhash16, phash8, source_mode, question_ids_json, created_at)
+                VALUES (?, ?, ?, ?, ?);
+                """,
+                (dhash16, phash8, source_mode, json.dumps(question_ids), utc_now_iso()),
+            )
+            # Keep bounded to newest 250 frame entries
+            conn.execute(
+                """
+                DELETE FROM frame_cache
+                WHERE id NOT IN (SELECT id FROM frame_cache ORDER BY id DESC LIMIT 250);
+                """
+            )
+
+    def list_frame_cache(self, *, source_mode: str, limit: int = 150) -> list[dict[str, Any]]:
+        safe_limit = max(1, min(250, int(limit)))
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, dhash16, phash8, source_mode, question_ids_json, created_at
+                FROM frame_cache
+                WHERE source_mode = ?
+                ORDER BY id DESC
+                LIMIT ?;
+                """,
+                (source_mode, safe_limit),
+            ).fetchall()
+        results: list[dict[str, Any]] = []
+        for row in rows:
+            try:
+                qids = json.loads(row["question_ids_json"] or "[]")
+                if not isinstance(qids, list) or not qids:
+                    continue
+            except json.JSONDecodeError:
+                continue
+            results.append(
+                {
+                    "id": row["id"],
+                    "dhash16": row["dhash16"],
+                    "phash8": row["phash8"],
+                    "source_mode": row["source_mode"],
+                    "question_ids": [str(q) for q in qids],
+                    "created_at": row["created_at"],
+                }
+            )
+        return results
+
+    def get_questions_by_ids(self, question_ids: list[str]) -> list[dict[str, Any]]:
+        if not question_ids:
+            return []
+        placeholders = ",".join("?" for _ in question_ids)
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM answer_history WHERE question_id IN ({placeholders});",
+                question_ids,
+            ).fetchall()
+        by_id = {row["question_id"]: self._row_to_dict(row) for row in rows}
+        return [by_id[qid] for qid in question_ids if qid in by_id]
+
+    def delete_frame_cache_entry(self, cache_id: int) -> None:
+        with self._lock, self._connect() as conn:
+            conn.execute("DELETE FROM frame_cache WHERE id = ?;", (int(cache_id),))
 
     def increment_stat(self, key: str, delta: float = 1.0) -> None:
         with self._lock, self._connect() as conn:

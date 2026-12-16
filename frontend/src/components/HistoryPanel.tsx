@@ -145,6 +145,11 @@ export function HistoryPanel({
                           MOCK
                         </span>
                       )}
+                      {item.source_mode === 'ollama' && (
+                        <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 font-semibold text-emerald-400">
+                          LOCAL
+                        </span>
+                      )}
                       <span className="app-text-muted">
                         {new Date(item.created_at).toLocaleString([], {
                           month: 'short',
@@ -155,7 +160,12 @@ export function HistoryPanel({
                       </span>
                     </div>
                     <p className="truncate text-sm font-medium">{item.question}</p>
-                    <p className="mt-0.5 truncate text-xs text-emerald-400">{item.answer.replace(/```[\s\S]*?```/g, '[Code snippet]')}</p>
+                    <p className="mt-0.5 truncate text-xs text-emerald-400">
+                      {item.answer
+                        .replace(/```[\s\S]*?```/g, '[Code snippet]')
+                        .replace(/\$\$/g, '')
+                        .replace(/\$/g, '')}
+                    </p>
                   </button>
                   <div className="flex shrink-0 items-center gap-1">
                     {canDelete && onDeleteItem && (

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -19,7 +20,20 @@ ENV_FILE = BASE_DIR / ".env"
 SETTINGS_FILE = DATA_DIR / "settings.json"
 
 ALLOWED_CAPTURE_INTERVALS = (1, 2, 3, 5, 10)
-ALLOWED_AI_MODES = ("gemini", "mock")
+ALLOWED_AI_MODES = ("gemini", "ollama", "mock")
+AVAILABLE_GEMINI_MODELS = (
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-4-hydrogen",
+    "gemini-4-neon",
+    "gemini-4-carbon",
+)
+DEFAULT_BACKUP_GEMINI_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-4-hydrogen",
+]
+_MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{1,79}$")
 
 
 def load_environment() -> None:
@@ -55,6 +69,20 @@ def _parse_interval(value: Any, default: int = 2) -> int:
     if parsed in ALLOWED_CAPTURE_INTERVALS:
         return parsed
     return min(ALLOWED_CAPTURE_INTERVALS, key=lambda x: abs(x - parsed))
+
+
+def _sanitize_model_name(value: Any, default: str) -> str:
+    candidate = str(value or "").strip()
+    if candidate and _MODEL_NAME_RE.match(candidate):
+        return candidate
+    return default
+
+
+def _sanitize_ollama_url(value: Any, default: str = "http://127.0.0.1:11434") -> str:
+    raw = str(value or "").strip().rstrip("/")
+    if raw.startswith("http://") or raw.startswith("https://"):
+        return raw[:200]
+    return default
 
 
 @dataclass
@@ -105,7 +133,12 @@ class RuntimeSettings:
     jpeg_quality: int = 82
     max_image_width: int = 1600
     use_local_ocr: bool = False
-    ai_mode: str = "gemini"  # "gemini" or "mock"
+    ai_mode: str = "gemini"  # "gemini", "ollama", or "mock"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    auto_fallback_on_quota: bool = True
+    backup_gemini_models: list[str] = field(default_factory=lambda: list(DEFAULT_BACKUP_GEMINI_MODELS))
+    ollama_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen2.5vl"
     require_device_approval: bool = False
     allow_preview: bool = False
     cache_enabled: bool = True
@@ -125,6 +158,11 @@ class RuntimeSettings:
             "max_image_width": self.max_image_width,
             "use_local_ocr": self.use_local_ocr,
             "ai_mode": self.ai_mode,
+            "gemini_model": self.gemini_model,
+            "auto_fallback_on_quota": self.auto_fallback_on_quota,
+            "backup_gemini_models": list(self.backup_gemini_models),
+            "ollama_url": self.ollama_url,
+            "ollama_model": self.ollama_model,
             "require_device_approval": self.require_device_approval,
             "allow_preview": self.allow_preview,
             "cache_enabled": self.cache_enabled,
@@ -142,7 +180,9 @@ class ConfigManager:
 
         self.host: str = os.getenv("HOST", "0.0.0.0").strip() or "0.0.0.0"
         self.port: int = _parse_int(os.getenv("PORT"), 5000, 1, 65535)
-        self.gemini_model: str = (os.getenv("GEMINI_MODEL", "gemini-4-hydrogen") or "gemini-4-hydrogen").strip()
+        self._env_gemini_model: str = _sanitize_model_name(
+            os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"), "gemini-3.5-flash-lite"
+        )
         self.gemini_timeout_seconds: int = _parse_int(os.getenv("GEMINI_TIMEOUT_SECONDS"), 30, 5, 120)
         self.pairing_code_ttl_seconds: int = _parse_int(os.getenv("PAIRING_CODE_TTL_SECONDS"), 600, 60, 86400)
         self.ssl_cert_file: str = os.getenv("SSL_CERT_FILE", "").strip()
@@ -156,13 +196,24 @@ class ConfigManager:
         if default_ai_mode not in ALLOWED_AI_MODES:
             default_ai_mode = "gemini"
 
+        default_ollama_url = _sanitize_ollama_url(os.getenv("OLLAMA_URL", "http://127.0.0.1:11434"))
+        default_ollama_model = _sanitize_model_name(os.getenv("OLLAMA_MODEL", "qwen2.5vl"), "qwen2.5vl")
+
         self._settings = RuntimeSettings(
             capture_interval=_parse_interval(os.getenv("CAPTURE_INTERVAL", "2"), 2),
             cooldown_seconds=_parse_float(os.getenv("COOLDOWN_SECONDS"), 1.5, 0.0, 30.0),
             max_requests_per_minute=_parse_int(os.getenv("MAX_REQUESTS_PER_MINUTE"), 20, 1, 120),
             ai_mode=default_ai_mode,
+            gemini_model=self._env_gemini_model,
+            ollama_url=default_ollama_url,
+            ollama_model=default_ollama_model,
         )
         self._load_persisted_settings()
+
+    @property
+    def gemini_model(self) -> str:
+        with self._lock:
+            return self._settings.gemini_model
 
     @property
     def gemini_api_key(self) -> str:
@@ -191,7 +242,7 @@ class ConfigManager:
             data = json.loads(self.settings_path.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 self._apply_updates_unlocked(data)
-        except (OSError, json.JSONDecodeError):
+        except (OSError, json.JSONDecodeError, ValueError):
             return
 
     def _persist_settings_unlocked(self) -> None:
@@ -248,6 +299,31 @@ class ConfigManager:
                 self._settings.ai_mode = mode
             else:
                 raise ValueError(f"Unsupported ai_mode '{mode}'. Allowed: {', '.join(ALLOWED_AI_MODES)}.")
+        if "gemini_model" in updates:
+            candidate = str(updates["gemini_model"] or "").strip()
+            if not _MODEL_NAME_RE.match(candidate):
+                raise ValueError("Invalid Gemini model name.")
+            self._settings.gemini_model = candidate
+        if "auto_fallback_on_quota" in updates:
+            self._settings.auto_fallback_on_quota = bool(updates["auto_fallback_on_quota"])
+        if "backup_gemini_models" in updates and isinstance(updates["backup_gemini_models"], list):
+            cleaned: list[str] = []
+            for item in updates["backup_gemini_models"][:8]:
+                m = str(item or "").strip()
+                if _MODEL_NAME_RE.match(m) and m not in cleaned:
+                    cleaned.append(m)
+            if cleaned:
+                self._settings.backup_gemini_models = cleaned
+        if "ollama_url" in updates:
+            url = str(updates["ollama_url"] or "").strip().rstrip("/")
+            if not (url.startswith("http://") or url.startswith("https://")):
+                raise ValueError("Ollama URL must start with http:// or https://.")
+            self._settings.ollama_url = url[:200]
+        if "ollama_model" in updates:
+            model = str(updates["ollama_model"] or "").strip()
+            if not _MODEL_NAME_RE.match(model):
+                raise ValueError("Invalid Ollama model name.")
+            self._settings.ollama_model = model
         if "require_device_approval" in updates:
             self._settings.require_device_approval = bool(updates["require_device_approval"])
         if "allow_preview" in updates:
@@ -262,18 +338,32 @@ class ConfigManager:
     def get_public_settings(self) -> dict[str, Any]:
         with self._lock:
             data = self._settings.public_dict()
+            mode = self._settings.ai_mode
+
+        if mode == "ollama":
+            privacy_notice = (
+                "Local AI (Ollama) mode is active. Screen captures stay completely on your local "
+                "network/machine and are sent only to your configured Ollama endpoint — no external cloud API tokens are consumed."
+            )
+        elif mode == "mock":
+            privacy_notice = (
+                "Mock AI Mode is active for offline testing. No screen captures are sent to external AI providers."
+            )
+        else:
+            privacy_notice = (
+                "When real Gemini AI mode is active and monitoring is running, "
+                "compressed screen captures containing changed content are sent to Google's "
+                "Gemini API for question detection and answering. Screenshots are processed in "
+                "memory, never stored on disk by default, and never broadcast to mobile devices."
+            )
+
         data.update(
             {
-                "gemini_model": self.gemini_model,
+                "available_gemini_models": list(AVAILABLE_GEMINI_MODELS),
                 "gemini_key_configured": self.has_gemini_api_key,
                 "allowed_capture_intervals": list(ALLOWED_CAPTURE_INTERVALS),
                 "tls_enabled": self.tls_enabled,
-                "privacy_notice": (
-                    "When real Gemini AI mode is active and monitoring is running, "
-                    "compressed screen captures containing changed content are sent to Google's "
-                    "Gemini API for question detection and answering. Screenshots are processed in "
-                    "memory, never stored on disk by default, and never broadcast to mobile devices."
-                ),
+                "privacy_notice": privacy_notice,
             }
         )
         return data

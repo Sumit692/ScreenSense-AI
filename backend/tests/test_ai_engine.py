@@ -116,3 +116,104 @@ def test_error_message_redacts_api_key() -> None:
     assert "mysecretkey" not in cleaned
     assert "AIzaSySecret1234567890abcdefghij" not in cleaned
     assert "[REDACTED]" in cleaned
+
+
+def test_gemini_auto_fallback_on_quota(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg = _make_config(tmp_path, monkeypatch, key="test-secret-key-123456", mode="gemini")
+    cfg.update_settings(
+        {
+            "gemini_model": "gemini-4-hydrogen",
+            "auto_fallback_on_quota": True,
+            "backup_gemini_models": ["gemini-3.5-flash-lite", "gemini-3.8-flash"],
+            "cooldown_seconds": 0.0,
+            "max_requests_per_minute": 10,
+        }
+    )
+    engine = AIEngine(cfg)
+
+    called_models: list[str] = []
+
+    class FakeModels:
+        def generate_content(self, *, model, contents, config):
+            called_models.append(model)
+            if model == "gemini-4-hydrogen":
+                raise RuntimeError("429 RESOURCE_EXHAUSTED: GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+            return SimpleNamespace(text='{"has_question": false, "questions": []}')
+
+    engine._get_client = lambda: SimpleNamespace(models=FakeModels())  # type: ignore[method-assign]
+
+    out1 = engine.analyze_image(b"img1", max_retries=0)
+    assert out1.model == "gemini-3.5-flash-lite"
+    assert out1.used_backup is True
+    assert called_models == ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]
+
+    # Second call skips already-exhausted gemini-4-hydrogen directly!
+    called_models.clear()
+    out2 = engine.analyze_image(b"img2", max_retries=0)
+    assert out2.model == "gemini-3.5-flash-lite"
+    assert out2.used_backup is True
+    assert called_models == ["gemini-3.5-flash-lite"]
+
+    # When auto_fallback_on_quota is False, primary exhaustion raises immediately without fallback
+    cfg.update_settings({"auto_fallback_on_quota": False})
+    engine._exhausted_models_until.clear()
+    with pytest.raises(AIEngineError) as exc_info:
+        engine.analyze_image(b"img3", max_retries=0)
+    assert exc_info.value.code == "QUOTA_EXHAUSTED"
+
+
+def test_ollama_local_mode_and_connection_test(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg = _make_config(tmp_path, monkeypatch, key="", mode="ollama")
+    cfg.update_settings({"ollama_url": "http://127.0.0.1:11434", "ollama_model": "qwen2.5vl"})
+    engine = AIEngine(cfg)
+    assert engine.get_status()["status"] == "ollama_ready"
+
+    class FakeHttpResponse:
+        def __init__(self, status_code: int, payload: dict):
+            self.status_code = status_code
+            self._payload = payload
+            self.text = str(payload)
+
+        def json(self):
+            return self._payload
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise RuntimeError(f"HTTP {self.status_code}")
+
+    class FakeHttpxClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def get(self, url):
+            assert url.endswith("/api/tags")
+            return FakeHttpResponse(200, {"models": [{"name": "qwen2.5vl:latest"}]})
+
+        def post(self, url, json):
+            assert url.endswith("/api/chat")
+            assert json["model"] == "qwen2.5vl"
+            assert len(json["messages"][1]["images"]) == 1
+            return FakeHttpResponse(
+                200,
+                {
+                    "message": {
+                        "content": '{"has_question": true, "questions": [{"question": "2+2?", "question_type": "Mathematical", "options": [], "answer": "4", "explanation": "2+2=4", "confidence": "high"}]}'
+                    }
+                },
+            )
+
+    monkeypatch.setattr("ai_engine.httpx.Client", FakeHttpxClient)
+    test_res = engine.test_connection()
+    assert test_res["ok"] is True
+    assert test_res["ai_mode"] == "ollama"
+
+    out = engine.analyze_image(b"fakejpeg")
+    assert out.source_mode == "ollama"
+    assert out.model == "qwen2.5vl"
+    assert out.result.questions[0].answer == "4"

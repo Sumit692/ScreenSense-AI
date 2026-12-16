@@ -164,3 +164,87 @@ def test_socketio_auth_and_realtime_answer_delivery(tmp_path: Path, monkeypatch:
 
     reconnected_sio.disconnect()
     services["shutdown"]()
+
+
+def test_visual_frame_cache_avoids_repeat_ai_calls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_MODE", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    cfg = ConfigManager(settings_path=tmp_path / "settings.json")
+    cfg.update_settings({"capture_interval": 1, "stability_frames": 1, "cache_enabled": True})
+    db = Database(tmp_path / "framecache.db")
+    auth = AuthManager()
+
+    # Build two distinct high-contrast frames
+    frame_a = _make_fake_frame((15, 25, 50), (40, 40, 260, 300))
+    frame_b = _make_fake_frame((220, 230, 245), (340, 50, 600, 310))
+
+    fake_capture = MagicMock()
+    fake_capture.list_monitors.return_value = [
+        {"index": 1, "name": "Display 1 (Primary)", "left": 0, "top": 0, "width": 1920, "height": 1080, "is_primary": True}
+    ]
+
+    fake_ai = MagicMock()
+    fake_ai.get_status.return_value = {
+        "ai_mode": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "status": "ready",
+        "configured": True,
+        "sdk_installed": True,
+        "message": "Ready",
+    }
+
+    def fake_analyze(_jpeg, ocr_hint=""):
+        idx = fake_ai.analyze_image.call_count
+        return AnalysisOutput(
+            result=ScreenAnalysisResult(
+                has_question=True,
+                questions=[
+                    DetectedQuestion(
+                        question=f"Question {idx}?",
+                        question_type="Technical",
+                        options=[],
+                        answer=f"Answer {idx}",
+                        explanation=f"Explanation {idx}",
+                        confidence="high",
+                    )
+                ],
+            ),
+            response_time_ms=100,
+            source_mode="gemini",
+            model="gemini-3.5-flash-lite",
+        )
+
+    fake_ai.analyze_image.side_effect = fake_analyze
+
+    _, _, services = create_app(
+        config=cfg,
+        database=db,
+        capture_engine=fake_capture,
+        ai_engine=fake_ai,
+        auth_manager=auth,
+    )
+    worker = services["worker"]
+    worker._state = "running"
+    from monitor_worker import PendingJob
+
+    # Frame A -> calls AI (call 1)
+    worker._process_job(PendingJob(frame=frame_a, force=False))
+    assert fake_ai.analyze_image.call_count == 1
+    assert worker.get_latest_batch()[0]["question"] == "Question 1?"
+
+    # Frame B -> calls AI (call 2)
+    worker._process_job(PendingJob(frame=frame_b, force=False))
+    assert fake_ai.analyze_image.call_count == 2
+    assert worker.get_latest_batch()[0]["question"] == "Question 2?"
+
+    # Return to Frame A -> MUST hit visual frame cache with 0 extra AI calls!
+    worker._process_job(PendingJob(frame=frame_a, force=False))
+    assert fake_ai.analyze_image.call_count == 2
+    latest = worker.get_latest_batch()
+    assert latest[0]["question"] == "Question 1?"
+    assert latest[0]["cached"] is True
+
+    # Clear history also clears frame_cache
+    assert db.clear_history() == 2
+    assert db.list_frame_cache(source_mode="gemini") == []
+    services["shutdown"]()

@@ -116,10 +116,14 @@ export function MonitoringControls({
         <button
           type="button"
           onClick={onCaptureOnce}
+          title="Scan screen once (Alt+S)"
           className="col-span-2 flex items-center justify-center gap-2 rounded-xl border app-border app-elevated px-4 py-2.5 text-sm font-medium transition hover:border-blue-500/40 hover:text-blue-400 cursor-pointer"
         >
           <ScanSearch className="h-4 w-4" />
           Scan Screen Once
+          <span className="hidden sm:inline rounded border app-border px-1.5 py-0.5 text-[10px] font-mono app-text-muted">
+            Alt+S
+          </span>
         </button>
       </div>
 

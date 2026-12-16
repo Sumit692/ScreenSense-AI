@@ -118,6 +118,11 @@ export function AnswerCard({ item, mode, fontScale = 'md', compact = false, inde
               MOCK AI
             </span>
           )}
+          {item.source_mode === 'ollama' && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-400">
+              LOCAL AI
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2">

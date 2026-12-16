@@ -146,6 +146,23 @@ def test_pairing_rbac_approval_and_revocation(tmp_path: Path, monkeypatch: pytes
         headers={"Host": "127.0.0.1:5000"},
     )
     assert bad_settings.status_code == 400
+
+    # Valid gemini_model + ollama settings accepted
+    good_settings = laptop_client.post(
+        "/api/settings",
+        json={
+            "ai_mode": "ollama",
+            "gemini_model": "gemini-3.5-flash-lite",
+            "auto_fallback_on_quota": True,
+            "ollama_url": "http://127.0.0.1:11434",
+            "ollama_model": "qwen2.5vl",
+        },
+        environ_base={"REMOTE_ADDR": "127.0.0.1"},
+        headers={"Host": "127.0.0.1:5000"},
+    )
+    assert good_settings.status_code == 200
+    assert good_settings.get_json()["ai_mode"] == "ollama"
+    assert good_settings.get_json()["ollama_model"] == "qwen2.5vl"
     services["shutdown"]()
 
 

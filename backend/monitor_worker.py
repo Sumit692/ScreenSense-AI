@@ -11,7 +11,13 @@ from typing import Any, Callable
 from ai_engine import AIEngine, AIEngineError
 from config import ConfigManager
 from database import Database, utc_now_iso
-from question_detector import QuestionDetector, compute_question_fingerprint, text_similarity
+from question_detector import (
+    QuestionDetector,
+    compute_frame_hashes,
+    compute_question_fingerprint,
+    match_frame_cache,
+    text_similarity,
+)
 from screen_capture import CapturedFrame, ScreenCaptureEngine, ScreenCaptureError
 
 
@@ -159,7 +165,16 @@ class MonitorWorker:
         return {"queued": True, "captured_at": self._last_capture_at, "capture_ms": frame.capture_ms}
 
     def on_settings_changed(self, changed_keys: set[str]) -> None:
-        if changed_keys & {"monitor_index", "region", "similarity_threshold", "stability_frames", "use_local_ocr"}:
+        if changed_keys & {
+            "monitor_index",
+            "region",
+            "similarity_threshold",
+            "stability_frames",
+            "use_local_ocr",
+            "ai_mode",
+            "gemini_model",
+            "ollama_model",
+        }:
             self.detector.reset()
         if "allow_preview" in changed_keys and not self.config.get_settings().allow_preview:
             with self._state_lock:
@@ -279,12 +294,72 @@ class MonitorWorker:
             self._set_processing_status("waiting_question", detail)
             return
 
-        # Abort if monitoring was paused/stopped before making a network call.
+        # Abort if monitoring was paused/stopped before checking cache or making a network call.
         with self._state_lock:
             if not job.force and self._state != "running":
                 return
 
-        mode_label = "Mock AI" if settings.ai_mode == "mock" else "Gemini AI"
+        dhash16, phash8 = compute_frame_hashes(job.frame.image)
+
+        # Visual frame-hash cache: reuses answers when returning to a previously seen screen (0 API calls).
+        if settings.cache_enabled and not job.force:
+            candidates = self.database.list_frame_cache(source_mode=settings.ai_mode)
+            matched_entry = match_frame_cache(dhash16, phash8, candidates)
+            if matched_entry:
+                cached_rows = self.database.get_questions_by_ids(matched_entry["question_ids"])
+                if len(cached_rows) == len(matched_entry["question_ids"]) and cached_rows:
+                    self.detector.mark_analyzed(job.frame.image)
+                    now_iso = utc_now_iso()
+                    batch_id = f"batch_{uuid.uuid4().hex[:10]}"
+                    reused_entries: list[dict[str, Any]] = []
+                    for row in cached_rows:
+                        self.database.increment_stat("total_questions_detected")
+                        self.database.increment_stat("duplicate_questions_skipped")
+                        self._emit(
+                            "question_detected",
+                            {
+                                "batch_id": batch_id,
+                                "question": row["question"],
+                                "question_type": row["question_type"],
+                                "cached": True,
+                                "timestamp": now_iso,
+                            },
+                        )
+                        item = dict(row)
+                        item["cached"] = True
+                        item["reused_at"] = now_iso
+                        reused_entries.append(item)
+
+                    with self._state_lock:
+                        self._last_error = None
+                        self._latest_batch = reused_entries
+                    self._emit(
+                        "answer_generated",
+                        {
+                            "batch_id": batch_id,
+                            "questions": reused_entries,
+                            "source_mode": settings.ai_mode,
+                            "model": "frame-cache",
+                            "response_time_ms": 0,
+                            "timestamp": now_iso,
+                        },
+                    )
+                    self._set_processing_status(
+                        "waiting_question",
+                        "Reused cached answer for previously seen screen (0 API tokens used).",
+                    )
+                    self._emit_stats()
+                    return
+                else:
+                    self.database.delete_frame_cache_entry(matched_entry["id"])
+
+        mode_label = (
+            "Mock AI"
+            if settings.ai_mode == "mock"
+            else f"Ollama ({settings.ollama_model})"
+            if settings.ai_mode == "ollama"
+            else f"Gemini ({settings.gemini_model})"
+        )
         self._set_processing_status("analyzing", f"Analyzing screen with {mode_label}...")
 
         try:
@@ -398,6 +473,13 @@ class MonitorWorker:
         ]
 
         if delivered_entries:
+            if settings.cache_enabled:
+                self.database.save_frame_cache(
+                    dhash16=dhash16,
+                    phash8=phash8,
+                    source_mode=analysis.source_mode,
+                    question_ids=[e["question_id"] for e in delivered_entries],
+                )
             with self._state_lock:
                 self._latest_batch = delivered_entries
             self._emit(
@@ -413,9 +495,10 @@ class MonitorWorker:
             )
             count = len(delivered_entries)
             label = "question" if count == 1 else "questions"
+            backup_note = f" via backup model {analysis.model}" if analysis.used_backup else ""
             self._set_processing_status(
                 "waiting_question",
-                f"Answered {count} {label} ({analysis.response_time_ms} ms). Watching for next change...",
+                f"Answered {count} {label}{backup_note} ({analysis.response_time_ms} ms). Watching for next change...",
             )
         elif skipped_count > 0:
             self._set_processing_status(
